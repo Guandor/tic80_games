@@ -1,0 +1,81 @@
+name: Release binaries
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.label }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            label: windows-x64
+            output_name: tic80-downloader-windows-x64.exe
+            pyinstaller_name: tic80-downloader-windows-x64
+          - runner: macos-14
+            label: macos-arm64
+            output_name: tic80-downloader-macos-arm64
+            pyinstaller_name: tic80-downloader-macos-arm64
+          - runner: ubuntu-latest
+            label: linux-x64
+            output_name: tic80-downloader-linux-x64
+            pyinstaller_name: tic80-downloader-linux-x64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install requests beautifulsoup4 tqdm pyinstaller
+      - name: Build executable
+        run: |
+          pyinstaller --onefile --name "${{ matrix.pyinstaller_name }}" main.py
+      - name: Rename and stage artifact
+        shell: bash
+        run: |
+          mkdir -p artifact
+          src="dist/${{ matrix.pyinstaller_name }}"
+          dst="artifact/${{ matrix.output_name }}"
+          cp "$src" "$dst"
+          if [[ "$RUNNER_OS" != "Windows" ]]; then chmod +x "$dst"; fi
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.output_name }}
+          path: artifact/${{ matrix.output_name }}
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Generate SHA256 checksums
+        working-directory: artifacts
+        run: |
+          ls -l
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/*
+          generate_release_notes: true

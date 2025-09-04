@@ -1,0 +1,14 @@
+[project]
+name = "tic80"
+version = "0.1.0"
+description = "Downloader for top-rated TIC-80 cartridges"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "requests",
+    "beautifulsoup4",
+    "tqdm"
+]
+
+[project.scripts]
+tic80 = "main:main"
